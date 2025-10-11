@@ -1,0 +1,59 @@
+{
+  "title": "Инструкция по настройке n8n AI Agent для микросервисов",
+  "steps": [
+    {
+      "step": 1,
+      "title": "Импорт workflow в n8n",
+      "description": "Скопируйте содержимое файла n8n_ai_agent_microservices.json и импортируйте в n8n через меню Import from JSON"
+    },
+    {
+      "step": 2,
+      "title": "Настройка credentials",
+      "details": [
+        "GitLab API: Создайте Personal Access Token с правами api, read_api, read_repository",
+        "Confluence API: Создайте API Token в настройках Atlassian аккаунта",
+        "Jira API: Используйте тот же API Token что и для Confluence",
+        "OpenAI API: Получите API ключ на platform.openai.com",
+        "Snyk API: Зарегистрируйтесь на snyk.io и получите API token",
+        "SonarQube API: Создайте user token в SonarQube настройках",
+        "Slack: Создайте Slack Bot и получите Bot User OAuth Token"
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Настройка webhooks",
+      "details": [
+        "GitLab: Добавьте webhook URL в настройки проекта/группы",
+        "Jira: Настройте webhook для событий issue updated/created",
+        "Убедитесь что webhook URLs доступны из внешних систем"
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Конфигурация параметров",
+      "details": [
+        "Обновите URL домены для ваших систем (GitLab, Confluence, Jira, SonarQube)",
+        "Настройте каналы Slack для уведомлений",
+        "Проверьте email настройки для отправки отчетов",
+        "Адаптируйте логику анализа кода под ваши стандарты"
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Тестирование",
+      "details": [
+        "Активируйте workflow в n8n",
+        "Создайте тестовый merge request в GitLab",
+        "Проверьте выполнение всех этапов workflow",
+        "Убедитесь в получении уведомлений и комментариев"
+      ]
+    }
+  ],
+  "customization_options": [
+    "Добавьте дополнительные правила анализа кода в Code Analysis node",
+    "Интегрируйте другие инструменты безопасности (OWASP, Checkmarx)",
+    "Настройте кастомные промпты для AI анализа под специфику проектов",
+    "Добавьте интеграцию с системами мониторинга (Prometheus, Grafana)",
+    "Расширьте отчетность дополнительными метриками"
+  ]
+}

@@ -1,0 +1,582 @@
+{
+  "name": "AI Agent для анализа микросервисов Spring Boot",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gitlab-webhook",
+        "options": {}
+      },
+      "id": "gitlab_webhook_trigger",
+      "name": "GitLab Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "gitlab-microservices-analysis"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jira-webhook",
+        "options": {}
+      },
+      "id": "jira_webhook_trigger",
+      "name": "Jira Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        500
+      ],
+      "webhookId": "jira-task-analysis"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.object_kind }}",
+              "rightValue": "merge_request",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "event_router",
+      "name": "Event Router",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.project.http_url_to_repo }}/api/v4/projects/{{ $json.project.id }}/repository/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gitlabApi",
+        "options": {},
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "ref",
+              "value": "={{ $json.object_attributes.source_branch }}"
+            },
+            {
+              "name": "recursive",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "id": "gitlab_data_collector",
+      "name": "GitLab Data Collector",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-domain.atlassian.net/wiki/rest/api/content",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "confluenceApi",
+        "options": {},
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "spaceKey",
+              "value": "{{ $json.project.namespace.name }}"
+            },
+            {
+              "name": "title",
+              "value": "={{ $json.object_attributes.title }}"
+            },
+            {
+              "name": "expand",
+              "value": "body.storage,version"
+            }
+          ]
+        }
+      },
+      "id": "confluence_context",
+      "name": "Confluence Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        640,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-domain.atlassian.net/rest/api/3/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "jiraApi",
+        "options": {},
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "jql",
+              "value": "project = {{ $json.project.namespace.name }} AND summary ~ \"{{ $json.object_attributes.title }}\""
+            },
+            {
+              "name": "expand",
+              "value": "changelog,attachments,comments"
+            }
+          ]
+        }
+      },
+      "id": "jira_issue_details",
+      "name": "Jira Issue Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        640,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Анализ Java/Spring Boot кода\nconst codeFiles = $input.all();\nconst analysisResults = {\n    securityIssues: [],\n    codeQualityIssues: [],\n    architectureIssues: [],\n    springBootIssues: []\n};\n\nfor (const file of codeFiles) {\n    const content = file.json.content;\n    const fileName = file.json.file_path;\n\n    // Security analysis\n    if (content.includes('@RequestParam') && !content.includes('@Valid')) {\n        analysisResults.securityIssues.push({\n            file: fileName,\n            issue: 'Missing input validation on @RequestParam',\n            severity: 'HIGH',\n            line: content.split('@RequestParam')[0].split('\\n').length\n        });\n    }\n\n    if (content.includes('management.endpoints.web.exposure.include=*')) {\n        analysisResults.securityIssues.push({\n            file: fileName,\n            issue: 'All Actuator endpoints exposed',\n            severity: 'CRITICAL',\n            recommendation: 'Expose only necessary endpoints'\n        });\n    }\n\n    // Code quality analysis\n    if (content.includes('@Autowired') && content.includes('private')) {\n        analysisResults.codeQualityIssues.push({\n            file: fileName,\n            issue: 'Field injection detected, prefer constructor injection',\n            severity: 'MEDIUM'\n        });\n    }\n\n    // Architecture analysis\n    if (fileName.includes('Controller') && content.includes('new ')) {\n        analysisResults.architectureIssues.push({\n            file: fileName,\n            issue: 'Direct instantiation in Controller, use dependency injection',\n            severity: 'HIGH'\n        });\n    }\n\n    // Spring Boot specific\n    if (content.includes('@SpringBootApplication') && content.includes('scanBasePackages')) {\n        analysisResults.springBootIssues.push({\n            file: fileName,\n            issue: 'Explicit package scanning detected, consider default scanning',\n            severity: 'LOW'\n        });\n    }\n}\n\nreturn [{ json: analysisResults }];\n"
+      },
+      "id": "code_analysis",
+      "name": "Code Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.snyk.io/v1/test",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "snykApi",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "packageManager",
+              "value": "maven"
+            },
+            {
+              "name": "targetFile",
+              "value": "pom.xml"
+            }
+          ]
+        }
+      },
+      "id": "security_scanner",
+      "name": "Security Scanner (Snyk)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        840,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://sonarqube.your-domain.com/api/qualitygates/project_status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "sonarQubeApi",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "projectKey",
+              "value": "={{ $json.project.path_with_namespace }}"
+            }
+          ]
+        }
+      },
+      "id": "sonarqube_quality_gate",
+      "name": "SonarQube Quality Gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        840,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Ты эксперт по разработке микросервисов на Spring Boot. \nПроанализируй предоставленные данные и дай конкретные рекомендации по:\n1. Исправлению найденных уязвимостей безопасности\n2. Улучшению качества кода  \n3. Оптимизации архитектуры микросервисов\n4. Повышению наблюдаемости и отказоустойчивости\n5. Соответствию best practices Spring Boot\n\nПредоставь конкретные примеры кода для исправлений."
+            },
+            {
+              "role": "user",
+              "content": "Анализ кода: {{ $json }}\nПроблемы безопасности: {{ $('security_scanner').item.json }}\nКачество кода: {{ $('sonarqube_quality_gate').item.json }}\nКонтекст задачи: {{ $('jira_issue_details').item.json.issues[0].fields.summary }}\nДокументация: {{ $('confluence_context').item.json.results[0].body.storage.value }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 2000
+        }
+      },
+      "id": "ai_agent_core",
+      "name": "AI Agent Core (OpenAI)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst aiResponse = $input.first().json.choices[0].message.content;\nconst codeAnalysis = $('code_analysis').first().json;\nconst securityIssues = $('security_scanner').first().json;\n\nconst recommendations = {\n    summary: {\n        totalIssues: codeAnalysis.securityIssues.length + codeAnalysis.codeQualityIssues.length + codeAnalysis.architectureIssues.length,\n        criticalIssues: codeAnalysis.securityIssues.filter(issue => issue.severity === 'CRITICAL').length,\n        aiRecommendations: aiResponse\n    },\n    actionItems: [\n        ...codeAnalysis.securityIssues.map(issue => ({\n            category: 'Security',\n            priority: issue.severity,\n            description: issue.issue,\n            file: issue.file,\n            recommendation: issue.recommendation || 'See AI analysis for details'\n        })),\n        ...codeAnalysis.codeQualityIssues.map(issue => ({\n            category: 'Code Quality',\n            priority: issue.severity, \n            description: issue.issue,\n            file: issue.file\n        })),\n        ...codeAnalysis.architectureIssues.map(issue => ({\n            category: 'Architecture',\n            priority: issue.severity,\n            description: issue.issue, \n            file: issue.file\n        }))\n    ],\n    codeExamples: extractCodeExamples(aiResponse),\n    nextSteps: [\n        'Review security vulnerabilities immediately',\n        'Implement suggested architecture improvements', \n        'Update unit tests for modified code',\n        'Schedule code review with senior developer'\n    ]\n};\n\nfunction extractCodeExamples(text) {\n    const codeBlocks = text.match(/```[\\s\\S]*?```/g) || [];\n    return codeBlocks.map(block => block.replace(/```/g, ''));\n}\n\nreturn [{ json: recommendations }];\n"
+      },
+      "id": "recommendation_generator",
+      "name": "Recommendation Generator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst recommendations = $input.first().json;\nconst timestamp = new Date().toISOString();\nconst projectName = $('gitlab_data_collector').first().json.project?.name || 'Unknown Project';\n\nconst markdownReport = `# 🔍 Анализ микросервиса: ${projectName}\n\n**Дата анализа:** ${timestamp}\n**Всего проблем:** ${recommendations.summary.totalIssues}\n**Критических:** ${recommendations.summary.criticalIssues}\n\n## 📊 Сводка\n\n${recommendations.summary.aiRecommendations}\n\n## 🚨 Найденные проблемы\n\n${recommendations.actionItems.map(item => `\n### ${item.category} - ${item.priority}\n**Файл:** ${item.file}\n**Описание:** ${item.description}\n**Рекомендация:** ${item.recommendation || 'См. детальный анализ'}\n`).join('\\n')}\n\n## 💡 Примеры кода\n\n${recommendations.codeExamples.map((code, index) => `\n### Пример ${index + 1}\n\\`\\`\\`java\n${code}\n\\`\\`\\`\n`).join('\\n')}\n\n## 📋 Следующие шаги\n\n${recommendations.nextSteps.map(step => `- ${step}`).join('\\n')}\n\n---\n*Отчет сгенерирован автоматически AI Agent для анализа микросервисов*\n`;\n\nreturn [{ \n    json: { \n        report: markdownReport,\n        recommendations: recommendations,\n        metadata: {\n            projectName,\n            timestamp,\n            totalIssues: recommendations.summary.totalIssues,\n            criticalIssues: recommendations.summary.criticalIssues\n        }\n    } \n}];\n"
+      },
+      "id": "report_generator",
+      "name": "Report Generator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $('gitlab_data_collector').first().json.project.http_url_to_repo }}/api/v4/projects/{{ $('gitlab_data_collector').first().json.project.id }}/merge_requests/{{ $('gitlab_webhook_trigger').first().json.object_attributes.iid }}/notes",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gitlabApi",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "body",
+              "value": "## 🤖 AI Code Review\\n\\n{{ $json.report }}"
+            }
+          ]
+        }
+      },
+      "id": "gitlab_comment",
+      "name": "GitLab Comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1640,
+        250
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "#development",
+        "text": "🔍 Анализ кода завершен",
+        "attachments": [
+          {
+            "color": "{{ $json.metadata.criticalIssues > 0 ? 'danger' : 'good' }}",
+            "title": "Результаты анализа: {{ $json.metadata.projectName }}",
+            "text": "Найдено проблем: {{ $json.metadata.totalIssues }} (критических: {{ $json.metadata.criticalIssues }})",
+            "fields": [
+              {
+                "title": "Merge Request",
+                "value": "{{ $('gitlab_webhook_trigger').first().json.object_attributes.url }}",
+                "short": true
+              },
+              {
+                "title": "Время анализа",
+                "value": "{{ $json.metadata.timestamp }}",
+                "short": true
+              }
+            ]
+          }
+        ]
+      },
+      "id": "slack_notification",
+      "name": "Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "ai-agent@your-company.com",
+        "toEmail": "{{ $('jira_issue_details').first().json.issues[0].fields.assignee.emailAddress }}",
+        "subject": "🔍 AI Code Review: {{ $json.metadata.projectName }}",
+        "emailFormat": "html",
+        "message": "<h2>Результаты анализа микросервиса</h2>\n<p><strong>Проект:</strong> {{ $json.metadata.projectName }}</p>\n<p><strong>Время анализа:</strong> {{ $json.metadata.timestamp }}</p>\n<p><strong>Всего проблем:</strong> {{ $json.metadata.totalIssues }}</p>\n<p><strong>Критических:</strong> {{ $json.metadata.criticalIssues }}</p>\n\n<h3>Детальный отчет:</h3>\n<pre>{{ $json.report }}</pre>\n\n<p>Полные результаты доступны в GitLab MR комментариях.</p>"
+      },
+      "id": "email_report",
+      "name": "Email Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst results = {\n    workflowId: $workflow.id,\n    executionId: $execution.id,\n    timestamp: new Date().toISOString(),\n    status: 'completed',\n    projectName: $('report_generator').first().json.metadata.projectName,\n    issuesFound: $('report_generator').first().json.metadata.totalIssues,\n    criticalIssues: $('report_generator').first().json.metadata.criticalIssues,\n    processingTime: Date.now() - $execution.startedAt\n};\n\nconsole.log('AI Agent Analysis Completed:', JSON.stringify(results, null, 2));\n\nreturn [{ json: results }];\n"
+      },
+      "id": "status_logger",
+      "name": "Status Logger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        350
+      ]
+    }
+  ],
+  "connections": {
+    "GitLab Webhook": {
+      "main": [
+        [
+          {
+            "node": "Event Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jira Webhook": {
+      "main": [
+        [
+          {
+            "node": "Event Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event Router": {
+      "main": [
+        [
+          {
+            "node": "GitLab Data Collector",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confluence Context",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Jira Issue Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitLab Data Collector": {
+      "main": [
+        [
+          {
+            "node": "Code Analysis",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Security Scanner (Snyk)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confluence Context": {
+      "main": [
+        [
+          {
+            "node": "AI Agent Core (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jira Issue Details": {
+      "main": [
+        [
+          {
+            "node": "AI Agent Core (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Analysis": {
+      "main": [
+        [
+          {
+            "node": "AI Agent Core (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Security Scanner (Snyk)": {
+      "main": [
+        [
+          {
+            "node": "SonarQube Quality Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SonarQube Quality Gate": {
+      "main": [
+        [
+          {
+            "node": "AI Agent Core (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent Core (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Recommendation Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recommendation Generator": {
+      "main": [
+        [
+          {
+            "node": "Report Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Generator": {
+      "main": [
+        [
+          {
+            "node": "GitLab Comment",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack Notification",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitLab Comment": {
+      "main": [
+        [
+          {
+            "node": "Status Logger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notification": {
+      "main": [
+        [
+          {
+            "node": "Status Logger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Report": {
+      "main": [
+        [
+          {
+            "node": "Status Logger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "error-handler-workflow"
+  },
+  "staticData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {},
+  "versionId": "1.0.0",
+  "tags": [
+    {
+      "id": "microservices"
+    },
+    {
+      "id": "spring-boot"
+    },
+    {
+      "id": "code-analysis"
+    },
+    {
+      "id": "ai-agent"
+    }
+  ]
+}
